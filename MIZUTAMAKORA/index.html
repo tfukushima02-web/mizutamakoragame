@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水玉ムーブゲーム</title>
+  <style>
+    :root {
+      --bg: #ffe8f1;
+      --panel: rgba(255,245,249,0.88);
+      --text: #6b3450;
+      --accent: #ff5fa2;
+      --shadow: 0 10px 30px rgba(170, 56, 108, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+      background: linear-gradient(180deg, #fff3f8 0%, #ffdce9 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 18px;
+      overscroll-behavior: none;
+    }
+    .hud {
+      width: min(92vw, 560px);
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.8);
+      border-radius: 18px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    .stats {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      background: rgba(255,255,255,0.92);
+      color: #8a3f66;
+      box-shadow: 0 4px 12px rgba(170,56,108,0.10);
+      -webkit-tap-highlight-color: transparent;
+    }
+    button.primary {
+      background: var(--accent);
+      color: white;
+    }
+    #gameWrap {
+      position: relative;
+      width: min(92vw, 560px);
+      aspect-ratio: 9 / 16;
+      border-radius: 26px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      background: #ffe6f0;
+      border: 1px solid rgba(255,255,255,0.85);
+      touch-action: none;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    canvas.dragging { cursor: grabbing; }
+    .message {
+      z-index: 2;
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 24px;
+      font-size: clamp(1.3rem, 3vw, 2rem);
+      font-weight: 800;
+      color: #8a3f66;
+      text-shadow: 0 2px 10px rgba(255,255,255,0.7);
+      opacity: 0;
+      transform: scale(0.95);
+      transition: 0.25s ease;
+    }
+    .message.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .note {
+      width: min(92vw, 560px);
+      background: rgba(255,255,255,0.7);
+      padding: 12px 16px;
+      border-radius: 16px;
+      line-height: 1.7;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+      font-size: 0.95rem;
+    }
+    .small { opacity: 0.8; font-size: 0.9rem; }
+
+    #clearImage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.4s ease;
+      z-index: 1;
+    }
+    #clearImage.show {
+      opacity: 1;
+    }
+    @media (max-width: 640px) {
+      body { padding: 10px; gap: 10px; justify-content: flex-start; }
+      .hud, .note, #gameWrap { width: min(96vw, 560px); }
+      .hud { padding: 12px; border-radius: 16px; }
+      .title { font-size: 1rem; }
+      .stats { gap: 8px 12px; font-size: 0.95rem; }
+      button { min-height: 44px; padding: 11px 16px; font-size: 0.98rem; }
+      #gameWrap { border-radius: 22px; }
+      .note { font-size: 0.92rem; line-height: 1.6; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>
+      <div class="title">○ 水玉ムーブゲーム</div>
+      <div class="small">円をスワイプで外へ出すか、ダブルタップ・ダブルクリックで消してください。</div>
+    </div>
+    <div class="stats">
+      <div>のこり: <span id="remaining">0</span></div>
+      <div>けした数: <span id="removed">0</span></div>
+      <div>タイム: <span id="time">0.0</span>s</div>
+    </div>
+    <div class="controls">
+      <button id="shuffleBtn">シャッフル</button>
+      <button id="resetBtn" class="primary">リスタート</button>
+    </div>
+  </div>
+
+  <div id="gameWrap">
+    <canvas id="game"></canvas>
+    <img id="clearImage" src="image02.png" alt="clear image">
+    <div id="message" class="message">Complete！🎉</div>
+  </div>
+
+  <div class="note">
+    image01.png を背景に設定した水玉ゲームです。<br>
+    スマホではスワイプで動かして、勢いよく外へはじくと消せます。
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const messageEl = document.getElementById('message');
+    const clearImage = document.getElementById('clearImage');
+    const remainingEl = document.getElementById('remaining');
+    const removedEl = document.getElementById('removed');
+    const timeEl = document.getElementById('time');
+    const resetBtn = document.getElementById('resetBtn');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+
+    const bgImage = new Image();
+    bgImage.src = 'image01.png';
+    bgImage.onload = () => draw();
+
+    const layout = [
+      {x:0.52,y:0.16,r:0.22},
+      {x:0.18,y:0.27,r:0.105},
+      {x:0.77,y:0.34,r:0.14},
+      {x:0.23,y:0.47,r:0.14},
+      {x:0.72,y:0.59,r:0.18},
+      {x:0.28,y:0.74,r:0.13},
+      {x:0.63,y:0.73,r:0.055},
+      {x:0.79,y:0.80,r:0.07},
+      {x:0.65,y:0.95,r:0.165},
+      {x:0.40,y:0.69,r:0.075},
+      {x:0.17,y:0.11,r:0.04},
+      {x:0.83,y:0.08,r:0.07},
+      {x:0.89,y:0.20,r:0.05},
+      {x:0.42,y:0.39,r:0.05},
+      {x:0.54,y:0.46,r:0.06},
+      {x:0.26,y:0.58,r:0.05},
+      {x:0.49,y:0.55,r:0.055},
+      {x:0.15,y:0.68,r:0.06},
+      {x:0.79,y:0.89,r:0.09},
+      {x:0.18,y:0.98,r:0.05},
+      {x:0.38,y:0.92,r:0.05},
+      {x:0.47,y:0.83,r:0.05},
+    ];
+
+    let circles = [];
+    let removed = 0;
+    let dragId = null;
+    let lastTime = 0;
+    let startTime = 0;
+    let finished = false;
+    let animationId = null;
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * devicePixelRatio);
+      canvas.height = Math.round(rect.height * devicePixelRatio);
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      if (circles.length) {
+        buildFromLayout(false);
+      } else {
+        buildFromLayout(true);
+      }
+    }
+
+    function buildFromLayout(resetStats = true) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const old = new Map(circles.map(c => [c.id, c]));
+      circles = layout.map((item, i) => {
+        const existing = old.get(i);
+        return {
+          id: i,
+          x: item.x * w,
+          y: item.y * h,
+          r: item.r * Math.min(w, h),
+          vx: existing ? existing.vx : 0,
+          vy: existing ? existing.vy : 0,
+          dragging: false,
+          removed: existing ? existing.removed : false,
+          mass: Math.max(1, item.r * 10),
+          hueShift: (i * 19) % 30,
+        };
+      });
+      if (resetStats) {
+        removed = 0;
+        finished = false;
+        startTime = performance.now();
+        messageEl.classList.remove('show');
+        clearImage.classList.remove('show');
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      const left = circles.filter(c => !c.removed).length;
+      remainingEl.textContent = left;
+      removedEl.textContent = removed;
+      if (finished) return;
+      const t = ((performance.now() - startTime) / 1000).toFixed(1);
+      timeEl.textContent = t;
+    }
+
+    function shuffle() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      for (const c of circles) {
+        if (c.removed) continue;
+        c.vx = (Math.random() - 0.5) * 10;
+        c.vy = (Math.random() - 0.5) * 10;
+        c.x = Math.min(w - c.r, Math.max(c.r, c.x + (Math.random() - 0.5) * 80));
+        c.y = Math.min(h - c.r, Math.max(c.r, c.y + (Math.random() - 0.5) * 80));
+      }
+    }
+
+    function drawBackground() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      if (bgImage.complete && bgImage.naturalWidth > 0) {
+        const imgW = bgImage.naturalWidth;
+        const imgH = bgImage.naturalHeight;
+        const canvasRatio = w / h;
+        const imageRatio = imgW / imgH;
+
+        let drawW, drawH, offsetX, offsetY;
+        if (imageRatio > canvasRatio) {
+          drawH = h;
+          drawW = h * imageRatio;
+          offsetX = (w - drawW) / 2;
+          offsetY = 0;
+        } else {
+          drawW = w;
+          drawH = w / imageRatio;
+          offsetX = 0;
+          offsetY = (h - drawH) / 2;
+        }
+
+        ctx.drawImage(bgImage, offsetX, offsetY, drawW, drawH);
+
+        const overlay = ctx.createLinearGradient(0, 0, 0, h);
+        overlay.addColorStop(0, 'rgba(255, 240, 247, 0.12)');
+        overlay.addColorStop(1, 'rgba(255, 184, 214, 0.18)');
+        ctx.fillStyle = overlay;
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#fff4f8');
+        grad.addColorStop(1, '#ffd8e8');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      const veil = ctx.createLinearGradient(0, 0, 0, h);
+      veil.addColorStop(0, 'rgba(255,255,255,0.06)');
+      veil.addColorStop(1, 'rgba(255,255,255,0.02)');
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    function drawCircle(c) {
+      if (c.removed) return;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+
+      ctx.shadowColor = 'rgba(170,56,108,0.18)';
+      ctx.shadowBlur = c.dragging ? 10 : 18;
+      ctx.shadowOffsetY = c.dragging ? 4 : 10;
+      ctx.shadowOffsetX = 0;
+
+      const fill = ctx.createRadialGradient(-c.r * 0.28, -c.r * 0.28, c.r * 0.12, 0, 0, c.r);
+      fill.addColorStop(0, 'rgba(255,255,255,0.99)');
+      fill.addColorStop(0.68, 'rgba(255,228,238,0.96)');
+      fill.addColorStop(1, 'rgba(255,188,214,0.92)');
+      ctx.fillStyle = fill;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+      const gloss = ctx.createRadialGradient(-c.r * 0.35, -c.r * 0.35, 1, -c.r * 0.2, -c.r * 0.2, c.r * 0.9);
+      gloss.addColorStop(0, 'rgba(255,255,255,0.45)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gloss;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r * 0.96, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = Math.max(2, c.r * 0.03);
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r - ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function draw() {
+      drawBackground();
+      circles.forEach(drawCircle);
+    }
+
+    function step(ts) {
+      const dt = Math.min(20, ts - lastTime || 16) / 16.666;
+      lastTime = ts;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+
+      for (const c of circles) {
+        if (c.removed || c.dragging) continue;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vx *= 0.985;
+        c.vy *= 0.985;
+
+        // soft wall bounce
+        if (c.x - c.r < 0) {
+          c.x = c.r;
+          c.vx *= -0.65;
+        }
+        if (c.x + c.r > w) {
+          c.x = w - c.r;
+          c.vx *= -0.65;
+        }
+        if (c.y - c.r < 0) {
+          c.y = c.r;
+          c.vy *= -0.65;
+        }
+        if (c.y + c.r > h) {
+          c.y = h - c.r;
+          c.vy *= -0.65;
+        }
+      }
+
+      // simple collision push
+      for (let i = 0; i < circles.length; i++) {
+        const a = circles[i];
+        if (a.removed) continue;
+        for (let j = i + 1; j < circles.length; j++) {
+          const b = circles[j];
+          if (b.removed) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 0.001;
+          const minDist = a.r + b.r;
+          if (dist < minDist) {
+            const overlap = (minDist - dist) * 0.5;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            if (!a.dragging) { a.x -= nx * overlap; a.y -= ny * overlap; }
+            if (!b.dragging) { b.x += nx * overlap; b.y += ny * overlap; }
+          }
+        }
+      }
+
+      updateStats();
+      draw();
+      animationId = requestAnimationFrame(step);
+    }
+
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    function findTopCircle(x, y) {
+      for (let i = circles.length - 1; i >= 0; i--) {
+        const c = circles[i];
+        if (c.removed) continue;
+        const dx = x - c.x;
+        const dy = y - c.y;
+        if (dx * dx + dy * dy <= c.r * c.r) return c;
+      }
+      return null;
+    }
+
+    function bringToFront(circle) {
+      const idx = circles.indexOf(circle);
+      if (idx >= 0) {
+        circles.splice(idx, 1);
+        circles.push(circle);
+      }
+    }
+
+    let dragInfo = null;
+    let lastTap = { time: 0, x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const p = getPointerPos(e);
+      const c = findTopCircle(p.x, p.y);
+      if (!c) return;
+      dragId = c.id;
+      c.dragging = true;
+      bringToFront(c);
+      canvas.classList.add('dragging');
+      dragInfo = {
+        offsetX: p.x - c.x,
+        offsetY: p.y - c.y,
+        startX: p.x,
+        startY: p.y,
+        lastX: p.x,
+        lastY: p.y,
+        vx: 0,
+        vy: 0,
+        lastStamp: performance.now(),
+      };
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (dragId === null || !dragInfo) return;
+      const c = circles.find(v => v.id === dragId);
+      if (!c || c.removed) return;
+      const p = getPointerPos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - dragInfo.lastStamp);
+      dragInfo.vx = (p.x - dragInfo.lastX) / dt * 16;
+      dragInfo.vy = (p.y - dragInfo.lastY) / dt * 16;
+      dragInfo.lastX = p.x;
+      dragInfo.lastY = p.y;
+      dragInfo.lastStamp = now;
+      c.x = p.x - dragInfo.offsetX;
+      c.y = p.y - dragInfo.offsetY;
+      draw();
+    });
+
+    function releaseCircle() {
+      if (dragId === null) return;
+      const c = circles.find(v => v.id === dragId);
+      if (c && !c.removed) {
+        c.dragging = false;
+        const speedBoost = dragInfo ? Math.min(2.2, 1 + Math.hypot(dragInfo.vx, dragInfo.vy) / 18) : 1;
+        c.vx = dragInfo ? dragInfo.vx * (1.4 / c.mass) + dragInfo.vx * 0.42 * speedBoost : 0;
+        c.vy = dragInfo ? dragInfo.vy * (1.4 / c.mass) + dragInfo.vy * 0.42 * speedBoost : 0;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const moved = dragInfo ? Math.hypot(dragInfo.lastX - dragInfo.startX, dragInfo.lastY - dragInfo.startY) : 0;
+        const fastSwipe = dragInfo ? Math.hypot(dragInfo.vx, dragInfo.vy) > 22 : false;
+        const nearEdge = c.x - c.r < 28 || c.x + c.r > w - 28 || c.y - c.r < 28 || c.y + c.r > h - 28;
+        const out = c.x + c.r < -12 || c.x - c.r > w + 12 || c.y + c.r < -12 || c.y - c.r > h + 12;
+        if (out || (nearEdge && fastSwipe && moved > Math.max(28, c.r * 0.28))) removeCircle(c);
+      }
+      dragId = null;
+      dragInfo = null;
+      canvas.classList.remove('dragging');
+    }
+
+    canvas.addEventListener('pointerup', (e) => {
+      const p = getPointerPos(e);
+      const now = performance.now();
+      const tappedCircle = findTopCircle(p.x, p.y);
+      if (dragInfo) {
+        const moved = Math.hypot(dragInfo.lastX - dragInfo.startX, dragInfo.lastY - dragInfo.startY);
+        if (moved < 12 && tappedCircle && lastTap.time && now - lastTap.time < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24) {
+          removeCircle(tappedCircle);
+          lastTap.time = 0;
+        } else if (moved < 12) {
+          lastTap = { time: now, x: p.x, y: p.y };
+        } else {
+          lastTap.time = 0;
+        }
+      }
+      releaseCircle();
+    });
+    canvas.addEventListener('pointercancel', releaseCircle);
+    canvas.addEventListener('pointerleave', () => {});
+
+    canvas.addEventListener('dblclick', (e) => {
+      const p = getPointerPos(e);
+      const c = findTopCircle(p.x, p.y);
+      if (c) removeCircle(c);
+    });
+
+    function removeCircle(c) {
+      if (c.removed) return;
+      c.removed = true;
+      c.dragging = false;
+      removed++;
+      const left = circles.filter(v => !v.removed).length;
+      if (left === 0) {
+        finished = true;
+        timeEl.textContent = ((performance.now() - startTime) / 1000).toFixed(1);
+        clearImage.classList.add('show');
+        messageEl.innerHTML = `Complete！🎉<br><span style="font-size:0.6em">Time ${timeEl.textContent}s</span>`;
+        messageEl.classList.add('show');
+      }
+    }
+
+    resetBtn.addEventListener('click', () => buildFromLayout(true));
+    shuffleBtn.addEventListener('click', shuffle);
+    window.addEventListener('resize', resizeCanvas);
+
+    resizeCanvas();
+    lastTime = performance.now();
+    animationId = requestAnimationFrame(step);
+  </script>
+</body>
+</html>
